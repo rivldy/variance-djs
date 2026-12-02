@@ -52,7 +52,7 @@ src/
 
 ```bash
 # Clone the repository
-git clone <your-repo-url>
+git clone https://github.com/rivldy/variance-djs
 cd Variance
 
 # Install dependencies
@@ -197,4 +197,4 @@ ISC — see `package.json` for details.
 
 ## 👤 Author
 
-**rivldy** — [GitHub](https://github.com/rivldy) (or your preferred link)
+**rivldy** — [GitHub](https://github.com/rivldy)
