@@ -1,3 +1,5 @@
+import chalk from 'chalk';
+
 export type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 
 interface LogEntry {
@@ -12,10 +14,25 @@ function formatTimestamp(): string {
   return now.toISOString().replace('T', ' ').substring(0, 23);
 }
 
+const levelColors: Record<LogLevel, chalk.Chalk> = {
+  info: chalk.blue,
+  warn: chalk.yellow,
+  error: chalk.red,
+  debug: chalk.gray,
+};
+
+const levelLabels: Record<LogLevel, string> = {
+  info: 'INFO ',
+  warn: 'WARN ',
+  error: 'ERROR',
+  debug: 'DEBUG',
+};
+
 function formatMessage(entry: LogEntry): string {
-  const level = entry.level.toUpperCase().padEnd(5);
-  const meta = entry.meta ? ` ${JSON.stringify(entry.meta)}` : '';
-  return `[${entry.timestamp}] ${level} ${entry.message}${meta}`;
+  const timestamp = chalk.gray(`[${entry.timestamp}]`);
+  const level = levelColors[entry.level](levelLabels[entry.level]);
+  const meta = entry.meta ? ` ${chalk.dim(JSON.stringify(entry.meta))}` : '';
+  return `${timestamp} ${level} ${entry.message}${meta}`;
 }
 
 export const logger = {
@@ -39,9 +56,17 @@ export const logger = {
 
   command(commandName: string, userId: string, username: string, guildId: string | null, guildName: string | null) {
     this.info('Command executed', {
-      command: commandName,
-      user: { id: userId, username },
-      guild: guildId ? { id: guildId, name: guildName } : 'DM',
+      command: chalk.cyan(commandName),
+      user: { id: userId, username: chalk.green(username) },
+      guild: guildId ? { id: guildId, name: chalk.magenta(guildName) } : chalk.dim('DM'),
     });
+  },
+
+  startup(message: string) {
+    console.log(chalk.green.bold(`✓ ${message}`));
+  },
+
+  ready(message: string) {
+    console.log(chalk.blue.bold(`✦ ${message}`));
   },
 };
