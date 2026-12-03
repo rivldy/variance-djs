@@ -1,4 +1,4 @@
-import chalk from 'chalk';
+import chalk, {type ChalkInstance} from 'chalk';
 
 export type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 
@@ -14,7 +14,7 @@ function formatTimestamp(): string {
   return now.toISOString().replace('T', ' ').substring(0, 23);
 }
 
-const levelColors: Record<LogLevel, chalk.Chalk> = {
+const levelColors: Record<LogLevel, ChalkInstance> = {
   info: chalk.blue,
   warn: chalk.yellow,
   error: chalk.red,
