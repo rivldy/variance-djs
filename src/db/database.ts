@@ -55,7 +55,11 @@ export function getDb(): Db {
 
 export function closeDb(): void {
   if (db) {
-    db.close();
+    try {
+      db.close();
+    } catch {
+      // Connection already closed (e.g. double-shutdown); ignore.
+    }
     db = undefined as unknown as Db;
   }
 }
