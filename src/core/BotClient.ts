@@ -8,7 +8,14 @@ export class BotClient extends Client {
   commands = new Collection<string, Command>();
 
   constructor() {
-    super({ intents: [GatewayIntentBits.Guilds] });
+    super({
+      intents: [
+        GatewayIntentBits.Guilds,
+        // Auto-modulation needs to see messages and their text content.
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+      ],
+    });
   }
 
   async start(token: string) {
