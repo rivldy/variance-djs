@@ -9,10 +9,14 @@
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "predev": "node scripts/checkDb.js",
     "build": "tsc",
     "start": "node dist/index.js",
+    "prestart": "node scripts/checkDb.js",
     "typecheck": "tsc --noEmit",
-    "deploy": "tsx src/deploy.ts"
+    "deploy": "tsx src/deploy.ts",
+    "rebuild:db": "npm rebuild better-sqlite3",
+    "postinstall": "npm rebuild better-sqlite3"
   },
   "keywords": [
     "discord",
@@ -34,5 +38,8 @@
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@9.6.0": true
   }
 }

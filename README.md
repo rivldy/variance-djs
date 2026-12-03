@@ -291,6 +291,30 @@ super({
 > (Bot → Privileged Gateway Intents → Message Content) or auto-modulation
 > will only see message metadata, not text.
 
+### Native module (SQLite)
+
+The moderation database uses **better-sqlite3**, a native addon. If you
+change your Node version (or install on a machine/CI with a different Node
+than the one that built `node_modules`), the binary becomes ABI-incompatible
+and startup fails with:
+
+```
+The module '.../better_sqlite3.node' was compiled against a different
+Node.js version using NODE_MODULE_VERSION 115. This version of Node.js
+requires NODE_MODULE_VERSION 147. Please try re-compiling or re-installing
+```
+
+Fix:
+
+```bash
+npm rebuild better-sqlite3   # or: npm run rebuild:db
+```
+
+`npm install` / `npm ci` does this automatically via a `postinstall` hook, and
+`npm run dev` / `npm start` run a pre-check that auto-rebuilds on ABI mismatch.
+If the rebuild fails (no prebuilt binary for your platform), a C/C++ toolchain
+and Python must be available to compile from source.
+
 ---
 
 ## 📄 License
