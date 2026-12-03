@@ -293,27 +293,24 @@ super({
 
 ### Native module (SQLite)
 
-The moderation database uses **better-sqlite3**, a native addon. If you
-change your Node version (or install on a machine/CI with a different Node
-than the one that built `node_modules`), the binary becomes ABI-incompatible
-and startup fails with:
+The moderation database uses **better-sqlite3** (v12), a native addon.
 
-```
-The module '.../better_sqlite3.node' was compiled against a different
-Node.js version using NODE_MODULE_VERSION 115. This version of Node.js
-requires NODE_MODULE_VERSION 147. Please try re-compiling or re-installing
-```
-
-Fix:
+**If you get an error like** `compiled against a different Node.js version
+using NODE_MODULE_VERSION …` **or** `Could not locate the bindings file`,
+your installed binary doesn't match your current Node version. Fix:
 
 ```bash
 npm rebuild better-sqlite3   # or: npm run rebuild:db
 ```
 
-`npm install` / `npm ci` does this automatically via a `postinstall` hook, and
-`npm run dev` / `npm start` run a pre-check that auto-rebuilds on ABI mismatch.
-If the rebuild fails (no prebuilt binary for your platform), a C/C++ toolchain
-and Python must be available to compile from source.
+- better-sqlite3 **v12 ships prebuilt binaries** for Node 18 / 20 / 22
+  (linux, macOS, Windows, glibc & musl), so the rebuild usually just
+  downloads the right one — no C/C++ toolchain needed.
+- `npm install` / `npm ci` auto-runs this via a `postinstall` hook.
+- `npm run dev` / `npm start` run a pre-check (`scripts/checkDb.js`) that
+  auto-rebuilds on mismatch instead of crashing.
+- Only if no prebuilt binary exists for your platform does it compile from
+  source, which then requires a C/C++ toolchain + Python.
 
 ---
 

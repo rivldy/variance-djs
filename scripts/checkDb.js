@@ -21,21 +21,23 @@ function tryRequire() {
   require("better-sqlite3");
 }
 
-function isAbiError(err) {
+function isFixableError(err) {
   const msg = String((err && err.message) || err);
-  return /NODE_MODULE_VERSION|was compiled against a different|re-compiling or re-installing/i.test(msg);
+  // ABI mismatch (binary built for a different Node) or missing binary
+  // (build produced no .node file). Both are fixed by a rebuild.
+  return /NODE_MODULE_VERSION|was compiled against a different|re-compiling or re-installing|Could not locate the bindings file|Cannot find module|The specified module could not be found/i.test(msg);
 }
 
 try {
   tryRequire();
   console.log("[checkDb] better-sqlite3 OK for Node " + process.version);
 } catch (err) {
-  if (!isAbiError(err)) {
+  if (!isFixableError(err)) {
     console.error("[checkDb] better-sqlite3 failed to load:");
     console.error(err && err.stack ? err.stack : err);
     process.exit(1);
   }
-  console.log("[checkDb] ABI mismatch detected — rebuilding for Node " + process.version + " ...");
+  console.log("[checkDb] better-sqlite3 unavailable/mismatched — rebuilding for Node " + process.version + " ...");
   try {
     execSync("npm rebuild better-sqlite3", {
       cwd: path.resolve(__dirname, ".."),
