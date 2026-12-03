@@ -10,6 +10,7 @@ import {
   isProtectedTarget,
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
   selfId,
@@ -64,6 +65,16 @@ export default class UntimeoutCommand extends Command {
         wasTimedOut ? "Active timeout removed." : "No active timeout found.",
       ),
     );
+    recordModeration({
+      action: "untimeout",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: target.id,
+      targetName: target.user.username,
+      reason,
+      data: { hadActiveTimeout: wasTimedOut },
+    });
     if (wasTimedOut) {
       await dmNotify(
         i,

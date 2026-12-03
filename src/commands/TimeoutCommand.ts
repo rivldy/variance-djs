@@ -10,6 +10,7 @@ import {
   isProtectedTarget,
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
   selfId,
@@ -78,6 +79,16 @@ export default class TimeoutCommand extends Command {
       guild,
       reportEmbed("timeout", i.user, target.user, reason, `Duration ${duration}, until ${until.toISOString()}`),
     );
+    recordModeration({
+      action: "timeout",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: target.id,
+      targetName: target.user.username,
+      reason,
+      data: { duration, untilMs: until.getTime() },
+    });
     await dmNotify(
       i,
       target.id,

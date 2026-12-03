@@ -10,6 +10,7 @@ import {
   isProtectedTarget,
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
   selfId,
@@ -60,6 +61,16 @@ export default class BanCommand extends Command {
       guild,
       reportEmbed("ban", i.user, target.user, reason, `Deleted ${days} day(s) of messages`),
     );
+    recordModeration({
+      action: "ban",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: target.id,
+      targetName: target.user.username,
+      reason,
+      data: { deleteMessageDays: days },
+    });
     await dmNotify(
       i,
       target.id,

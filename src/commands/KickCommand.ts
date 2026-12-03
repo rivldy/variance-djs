@@ -10,6 +10,7 @@ import {
   isProtectedTarget,
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
   selfId,
@@ -49,6 +50,15 @@ export default class KickCommand extends Command {
     await target.kick(reason);
     await i.reply(`Kicked ${target}`);
     await postReport(guild, reportEmbed("kick", i.user, target.user, reason));
+    recordModeration({
+      action: "kick",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: target.id,
+      targetName: target.user.username,
+      reason,
+    });
     await dmNotify(
       i,
       target.id,

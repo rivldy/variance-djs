@@ -9,6 +9,7 @@ import {
   dmNotify,
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
 } from "../utils/moderation";
@@ -53,6 +54,15 @@ export default class UnbanCommand extends Command {
       guild,
       reportEmbed("unban", i.user, target, reason, `User id ${target.id}`),
     );
+    recordModeration({
+      action: "unban",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: target.id,
+      targetName: target.username,
+      reason,
+    });
     await dmNotify(
       i,
       target.id,

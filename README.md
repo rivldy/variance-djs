@@ -94,6 +94,9 @@ AUTOMOD_SPAM_WINDOW_MS=5000
 AUTOMOD_MAX_MENTIONS=3
 AUTOMOD_PROFANITY_THRESHOLD=1
 AUTOMOD_DELETE_OFFENDING=true
+
+# Optional — where the SQLite database file lives (default: ./variance.db)
+VAR_DB_PATH=
 ```
 
 > **Note:** `Client ID` (`CLIENT_ID`) and `GUILD_ID` are used by `npm run deploy`.
@@ -185,6 +188,36 @@ or the guild owner.
 message to the affected user explaining the action and reason. DMs are best-effort —
 if the user has DMs disabled, the send fails silently and is logged; the moderation
 action itself is never blocked.
+
+### Persistence (SQLite)
+
+Every moderation action — manual commands and auto-modulation — is written to an
+embedded SQLite database (default `./variance.db`, override with `VAR_DB_PATH`).
+The schema is a single `moderation_records` table:
+
+| Column | Meaning |
+|--------|---------|
+| `id` | Auto-increment PK |
+| `action` | `kick` / `ban` / `unban` / `timeout` / `untimeout` / `purge` / `automod` |
+| `guild_id`, `actor_id`, `actor_name` | Who did it, in which server |
+| `target_id`, `target_name` | Who was affected |
+| `reason` | The supplied reason |
+| `data` | JSON, action-specific (e.g. purge count, ban `deleteMessageDays`, timeout duration, auto-mod violation codes) |
+| `created_at` | ISO timestamp |
+
+Queries are exposed in `src/db/moderationRepo.ts`:
+
+```ts
+import { queryModerationRecords, countModerationRecords } from "./db/moderationRepo";
+
+// all timeout records for a guild, newest first
+const records = queryModerationRecords({ action: "timeout", guildId: "…" });
+const n = countModerationRecords({ targetId: "…" });
+```
+
+The DB is opened automatically at startup (`src/db/database.ts`) and closed on
+`SIGINT`. Writes are best-effort — a database error is logged and never blocks
+the moderation action. The `.db`, `.db-wal`, `.db-shm` files are git-ignored.
 
 ### Auto-Modulation
 

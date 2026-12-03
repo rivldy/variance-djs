@@ -7,7 +7,7 @@ import { Event } from "../core/Event";
 import { EventInfo } from "../core/decorators";
 import { getAutomodConfig } from "../config/automod";
 import { detectViolations, countMentions, type Violation } from "../utils/automod";
-import { postReport, reportEmbed, canModerate, selfId } from "../utils/moderation";
+import { postReport, reportEmbed, canModerate, selfId, recordModeration } from "../utils/moderation";
 import { spamTracker } from "../utils/spamTracker";
 import { logger } from "../utils/logger";
 
@@ -80,5 +80,23 @@ export default class MessageCreateEvent extends Event<"messageCreate"> {
       ].join("\n"),
     );
     await postReport(guild, embed);
+    const channel = message.channel;
+    const channelName =
+      "name" in channel ? channel.name : channel.id;
+    recordModeration({
+      action: "automod",
+      guildId: guild.id,
+      actorId: "auto",
+      actorName: "Auto-Mod",
+      targetId: message.author.id,
+      targetName: message.author.username,
+      reason,
+      data: {
+        codes: violations.map((v) => v.code),
+        deleted,
+        channel: channelName,
+        channelId: channel?.id ?? null,
+      },
+    });
   }
 }

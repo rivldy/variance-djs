@@ -10,6 +10,7 @@ import { CommandInfo } from "../core/decorators";
 import {
   optionReason,
   postReport,
+  recordModeration,
   reportEmbed,
   requireModeration,
 } from "../utils/moderation";
@@ -98,6 +99,16 @@ export default class PurgeCommand extends Command {
         `${deleted} message(s) removed from ${channel.name}`,
       ),
     );
+    recordModeration({
+      action: "purge",
+      guildId: guild.id,
+      actorId: i.user.id,
+      actorName: i.user.username,
+      targetId: targetUser ? targetUser.id : null,
+      targetName,
+      reason,
+      data: { deleted, channel: channel.name, channelId: channel.id },
+    });
     await i.editReply(`🧹 Deleted ${deleted} message(s).`);
   }
 }

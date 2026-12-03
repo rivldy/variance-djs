@@ -10,6 +10,22 @@ import {
 } from "discord.js";
 import { getModerationSettings } from "../config/automod";
 import { logger } from "./logger";
+import { addModerationRecord, type ModerationRecordInput } from "../db/moderationRepo";
+
+/**
+ * Persist a moderation record to SQLite. Best-effort: a DB failure must never
+ * block or break the moderation action itself, so any error is caught + logged.
+ */
+export function recordModeration(input: ModerationRecordInput): void {
+  try {
+    addModerationRecord(input);
+  } catch (err) {
+    logger.error("Failed to persist moderation record", {
+      action: input.action,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
 
 const Admin = PermissionsBitField.Flags.Administrator;
 
