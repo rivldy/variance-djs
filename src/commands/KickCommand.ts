@@ -6,6 +6,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  dmNotify,
   isProtectedTarget,
   optionReason,
   postReport,
@@ -48,5 +49,12 @@ export default class KickCommand extends Command {
     await target.kick(reason);
     await i.reply(`Kicked ${target}`);
     await postReport(guild, reportEmbed("kick", i.user, target.user, reason));
+    await dmNotify(
+      i,
+      target.id,
+      `👢 You were kicked from **${guild.name}**${
+        reason && reason !== "No reason given" ? ` — ${reason}` : ""
+      }.`,
+    );
   }
 }

@@ -171,12 +171,20 @@ Events are auto-registered. Use `once: true` in `@EventInfo` for one-time events
 |---------|--------------|---------------------|
 | `/kick` | Kicks a member (optionally with a reason) | `Kick Members` or admin role |
 | `/ban` | Bans a member, optionally deleting up to 7 days of messages | `Ban Members` or admin role |
+| `/unban` | Lifts a ban on a user | `Ban Members` or admin role |
 | `/timeout` | Temporarily mutes a member for 1m → 1w | `Moderate Members` or admin role |
+| `/untimeout` | Removes an active timeout from a member | `Moderate Members` or admin role |
 | `/purge` | Bulk-deletes up to 100 recent messages (optionally one member's) | `Manage Messages` or admin role |
 
 Every action is **permission-gated** (owner, `Administrator`, or the `ADMIN_ROLE_ID` role)
 and writes a formatted report to the admin log channel. The bot can never moderate itself
 or the guild owner.
+
+**DM notifications:** whenever a mod or admin runs any moderation command
+(`/kick`, `/ban`, `/unban`, `/timeout`, `/untimeout`), the bot also sends a private
+message to the affected user explaining the action and reason. DMs are best-effort —
+if the user has DMs disabled, the send fails silently and is logged; the moderation
+action itself is never blocked.
 
 ### Auto-Modulation
 

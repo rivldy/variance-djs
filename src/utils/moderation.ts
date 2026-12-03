@@ -62,7 +62,7 @@ export async function postReport(guild: Guild, embed: EmbedBuilder): Promise<voi
   }
 }
 
-export type ModAction = "kick" | "ban" | "timeout" | "purge" | "automod";
+export type ModAction = "kick" | "ban" | "unban" | "timeout" | "untimeout" | "purge" | "automod";
 
 /** Minimal user-shaped object used in reports (tag is optional). */
 export interface UserLike {
@@ -76,13 +76,19 @@ export function reportEmbed(action: ModAction, actor: UserLike, target: UserLike
   const titles: Record<ModAction, string> = {
     kick: "👢 Member Kicked",
     ban: "🔨 Member Banned",
+    unban: "✅ Ban Lifted",
     timeout: "⏳ Member Timed Out",
+    untimeout: "⏱️ Timeout Removed",
     purge: "🧹 Messages Purged",
     automod: "🛡️ Auto-Modulation",
   };
   const embed = new EmbedBuilder()
     .setTitle(titles[action])
-    .setColor(action === "ban" ? 0x992222 : 0x556688)
+    .setColor(
+      action === "ban" || action === "kick" || action === "timeout"
+        ? 0x992222
+        : 0x556688,
+    )
     .addFields(
       { name: "Action", value: action.toUpperCase(), inline: true },
       { name: "Moderator", value: actor.username, inline: true },
@@ -92,6 +98,25 @@ export function reportEmbed(action: ModAction, actor: UserLike, target: UserLike
     .setTimestamp();
   if (extra) embed.addFields({ name: "Details", value: extra });
   return embed;
+}
+
+/**
+ * DM the user affected by a moderation action.
+ *
+ * Sends a short, plain message (no embed) so it reads like a notice. Best
+ * effort: if the user has DMs disabled or has never DM'd the bot, the send
+ * fails and we log it — the moderation action itself is unaffected.
+ */
+export async function dmNotify(i: ChatInputCommandInteraction, userId: string, text: string): Promise<void> {
+  try {
+    const user = await i.client.users.fetch(userId);
+    await user.send(text);
+  } catch (err) {
+    logger.warn("Failed to DM user about moderation action", {
+      user: userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**

@@ -6,6 +6,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  dmNotify,
   isProtectedTarget,
   optionReason,
   postReport,
@@ -76,6 +77,13 @@ export default class TimeoutCommand extends Command {
     await postReport(
       guild,
       reportEmbed("timeout", i.user, target.user, reason, `Duration ${duration}, until ${until.toISOString()}`),
+    );
+    await dmNotify(
+      i,
+      target.id,
+      `⏳ You were timed out in **${guild.name}** for **${duration}**${
+        reason && reason !== "No reason given" ? ` — ${reason}` : ""
+      }.`,
     );
   }
 }

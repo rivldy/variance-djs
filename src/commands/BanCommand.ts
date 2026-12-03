@@ -6,6 +6,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  dmNotify,
   isProtectedTarget,
   optionReason,
   postReport,
@@ -58,6 +59,13 @@ export default class BanCommand extends Command {
     await postReport(
       guild,
       reportEmbed("ban", i.user, target.user, reason, `Deleted ${days} day(s) of messages`),
+    );
+    await dmNotify(
+      i,
+      target.id,
+      `🔨 You were banned from **${guild.name}**${
+        reason && reason !== "No reason given" ? ` — ${reason}` : ""
+      }.`,
     );
   }
 }
