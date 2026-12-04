@@ -9,8 +9,12 @@ import {
   type ChatInputCommandInteraction,
 } from "discord.js";
 import { getModerationSettings } from "../config/automod";
+import {
+  getGuildModerationSettingsForGuild,
+} from "../db/moderationSettingsRepo";
 import { logger } from "./logger";
 import { addModerationRecord, type ModerationRecordInput } from "../db/moderationRepo";
+import { getGuildModeratorRoleIds } from "./moderationSettings";
 
 /**
  * Persist a moderation record to SQLite. Best-effort: a DB failure must never
@@ -29,21 +33,58 @@ export function recordModeration(input: ModerationRecordInput): void {
 
 const Admin = PermissionsBitField.Flags.Administrator;
 
-/** Whether a member may run moderation commands on this guild. */
+/**
+ * Base moderation gate: a member passes when ANY of these hold:
+ *   1. Guild owner
+ *   2. Has the Discord `Administrator` permission
+ *   3. Has the Discord moderation flag relevant to the command
+ *      (`KickMembers`, `BanMembers`, `ModerateMembers`, `ManageMessages`)
+ *   4. Member of the configured admin role (`ADMIN_ROLE_ID` env)
+ *   5. Member of a role in the per-guild DB whitelist
+ *      (`moderator_role_ids`, managed via `/modconfig`)
+ *
+ * Cases 3 and 5 are the two ways a default Discord "Moderator" role — which
+ * ships without Administrator — can run moderation commands: either grant
+ * the role the moderation flags in the Discord client (case 3), or add the
+ * role to the bot's whitelist (case 5). Either is sufficient; no
+ * combination of the two is required.
+ */
 export function canModerate(guild: Guild, member: GuildMember): boolean {
   if (member.id === guild.ownerId) return true;
-  if (member.permissions.has(Admin)) return true;
+  const perms = member.permissions;
+  if (perms.has(PermissionsBitField.Flags.Administrator)) return true;
+  if (
+    perms.has(PermissionsBitField.Flags.KickMembers) ||
+    perms.has(PermissionsBitField.Flags.BanMembers) ||
+    perms.has(PermissionsBitField.Flags.ModerateMembers) ||
+    perms.has(PermissionsBitField.Flags.ManageMessages)
+  ) {
+    return true;
+  }
   const { adminRoleId } = getModerationSettings(guild);
   if (adminRoleId && member.roles.cache.has(adminRoleId)) return true;
+  const whitelist = getGuildModeratorRoleIds(guild.id);
+  if (whitelist.length > 0 && member.roles.cache.some((r) => whitelist.includes(r.id))) {
+    return true;
+  }
   return false;
 }
 
 /**
  * Resolve the channel that receives moderation / auto-mod reports.
- * Prefers the per-guild env setting, then the global env setting, then the
- * guild's system channel. Returns null if nothing usable is configured.
+ * Priority: DB-stored channel (set by admin via /modlog) > global env
+ * `MOD_LOG_CHANNEL_ID`. Returns null when nothing is configured.
+ *
+ * The guild system channel is intentionally NOT used as a fallback: a
+ * fresh server with no explicit log setup must be forced to run
+ * `/modlog set <channel>` first.
  */
 export function resolveLogChannel(guild: Guild): GuildTextBasedChannel | null {
+  const db = getGuildModerationSettingsForGuild(guild.id);
+  if (db?.logChannelId) {
+    const ch = guild.channels.cache.get(db.logChannelId);
+    if (ch && ch.isTextBased()) return ch as GuildTextBasedChannel;
+  }
   const { logChannelId } = getModerationSettings(guild);
   if (logChannelId) {
     const ch = guild.channels.cache.get(logChannelId);
@@ -54,8 +95,29 @@ export function resolveLogChannel(guild: Guild): GuildTextBasedChannel | null {
     const ch = guild.channels.cache.get(global);
     if (ch && ch.isTextBased()) return ch as GuildTextBasedChannel;
   }
-  if (guild.systemChannel) return guild.systemChannel;
   return null;
+}
+
+/**
+ * Whether a moderation log channel is effectively configured for this
+ * guild. A channel is "configured" when at least one of these holds:
+ *   - the DB row has a non-null `log_channel_id` that points to a live
+ *     text channel in the guild, or
+ *   - `MOD_LOG_CHANNEL_ID` env is set and points to a live text channel.
+ *
+ * The `modlog` subcommand itself bypasses this gate (it must stay usable
+ * even when no channel is configured yet).
+ */
+export function isModLogConfigured(guild: Guild): boolean {
+  const ch = resolveLogChannel(guild);
+  logger.debug("isModLogConfigured check", {
+    guild: { id: guild.id, name: guild.name },
+    dbRow: getGuildModerationSettingsForGuild(guild.id) ?? null,
+    envModLog: process.env.MOD_LOG_CHANNEL_ID ?? null,
+    systemChannelId: guild.systemChannel?.id ?? null,
+    resolved: ch ? { id: ch.id, name: ch.name } : null,
+  });
+  return ch !== null;
 }
 
 /** Send a moderation report to the log channel. No-op (with a warn) if none. */
@@ -148,6 +210,44 @@ export const PERMISSION_DENIED = {
   flags: MessageFlags.Ephemeral,
 } as const;
 
+/**
+ * Ephemeral reply shown when a moderation command is invoked but the guild
+ * has no log channel configured yet. The action is NOT performed; the
+ * moderator must run `/modlog set <channel>` first (or an admin must set
+ * `MOD_LOG_CHANNEL_ID`).
+ */
+export const MOD_LOG_NOT_CONFIGURED = {
+  content:
+    "⚠️ No moderation log channel is configured for this server. An admin must run `/modlog set <channel>` first, or set the `MOD_LOG_CHANNEL_ID` env. No action was taken.",
+  flags: MessageFlags.Ephemeral,
+} as const;
+
+/**
+ * Highest position of a member's non-default roles.
+ * The "@everyone" default role (position 0) is ignored so a member with no
+ * assigned roles returns 0 rather than the position of the base role.
+ */
+export function highestRolePosition(member: GuildMember): number {
+  let max = 0;
+  for (const role of member.roles.cache.values()) {
+    if (role.id === member.guild.id) continue; // @everyone
+    if (role.position > max) max = role.position;
+  }
+  return max;
+}
+
+/**
+ * Ephemeral reply shown when the invoking moderator's highest role is not
+ * strictly above the target's highest role (i.e. they are equal or lower).
+ * The action is NOT performed. The bot cannot kick/ban/timeout an admin of
+ * equal or higher rank — this is a Discord hard rule, not a soft guard.
+ */
+export function modTargetTooHigh(target: GuildMember): Record<"content", string> {
+  return {
+    content: `⚠️ Cannot moderate ${target.user.tag ?? target.id}: their highest role is equal to or higher than yours. A moderator must have a role strictly above the target to act on them.`,
+  };
+}
+
 /** Context returned by {@link requireModeration} once permission is granted. */
 export interface ModContext {
   guild: NonNullable<ChatInputCommandInteraction["guild"]>;
@@ -156,7 +256,10 @@ export interface ModContext {
 
 /**
  * Resolve the guild + invoking member and enforce the permission gate.
- * Returns null (and replies ephemerally) when the command cannot proceed.
+ * Also enforces the log-channel gate: if no moderation log channel is
+ * configured for this guild yet, the command bails with
+ * {@link MOD_LOG_NOT_CONFIGURED} and returns null so the action is not
+ * performed. Returns null (and replies ephemerally) in either case.
  */
 export async function requireModeration(
   i: ChatInputCommandInteraction,
@@ -166,6 +269,17 @@ export async function requireModeration(
       content: "This command can only be used in a server.",
       flags: MessageFlags.Ephemeral,
     });
+    return null;
+  }
+  // Log-channel gate: a guild that has never run /modlog (and has no
+  // MOD_LOG_CHANNEL_ID env, no system channel) cannot use moderation
+  // commands. This is what makes "admin wajib set channel mod log" true.
+  if (!isModLogConfigured(i.guild)) {
+    logger.info("Moderation command blocked: no mod log configured", {
+      command: i.commandName,
+      guild: { id: i.guild.id, name: i.guild.name },
+    });
+    await i.reply(MOD_LOG_NOT_CONFIGURED);
     return null;
   }
   const member = i.member as GuildMember | null;
@@ -183,6 +297,43 @@ export async function requireModeration(
     return null;
   }
   return { guild: i.guild, member };
+}
+
+/**
+ * Resolve the target user of a moderation interaction and enforce the
+ * "moderator rank must be strictly above the target rank" rule.
+ *
+ * Returns the target member, or null when:
+ *   - the target could not be fetched, or
+ *   - the target is the bot itself / guild owner (handled via the caller's
+ *     {@link isProtectedTarget} check), or
+ *   - the moderator's highest role position is <= the target's highest role
+ *     position (in which case the interaction is already replied to with
+ *     {@link modTargetTooHigh}).
+ *
+ * Callers should check {@link isProtectedTarget} first, then this, so the
+ * bot/owner guard stays separate from the rank guard.
+ */
+export async function requireModTarget(
+  i: ChatInputCommandInteraction,
+  ctx: ModContext,
+): Promise<GuildMember | null> {
+  const { guild, member } = ctx;
+  const targetId = i.options.getUser("member")?.id;
+  const target: GuildMember | null = targetId
+    ? await guild.members.fetch(targetId).catch(() => null)
+    : null;
+  if (!target) {
+    await i.reply({ content: "Could not find that member in this server.", flags: 64 });
+    return null;
+  }
+  // Rank guard: moderator's highest role must be strictly above the
+  // target's highest role. Equal or lower = "cannot moderate".
+  if (highestRolePosition(member) <= highestRolePosition(target)) {
+    await i.reply({ ...modTargetTooHigh(target), flags: 64 });
+    return null;
+  }
+  return target;
 }
 
 /** Read an optional string "reason" option. */

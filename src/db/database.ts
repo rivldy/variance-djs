@@ -1,6 +1,7 @@
 import path from "node:path";
 import Database, { type Database as Db } from "better-sqlite3";
 import { logger } from "../utils/logger";
+import { migrateModerationSettings } from "./moderationSettingsRepo";
 
 /**
  * Persistent storage for moderation records (and anything else the bot needs
@@ -46,6 +47,7 @@ function migrate(): void {
     CREATE INDEX IF NOT EXISTS idx_records_guild    ON moderation_records(guild_id);
     CREATE INDEX IF NOT EXISTS idx_records_created  ON moderation_records(created_at);
   `);
+  migrateModerationSettings();
 }
 
 export function getDb(): Db {

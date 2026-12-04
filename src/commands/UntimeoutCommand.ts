@@ -1,6 +1,5 @@
 import {
   ChatInputCommandInteraction,
-  GuildMember,
   PermissionsBitField,
 } from "discord.js";
 import { Command } from "../core/Command";
@@ -12,6 +11,7 @@ import {
   postReport,
   recordModeration,
   reportEmbed,
+  requireModTarget,
   requireModeration,
   selfId,
 } from "../utils/moderation";
@@ -29,14 +29,8 @@ export default class UntimeoutCommand extends Command {
     if (!ctx) return;
     const { guild, member } = ctx;
 
-    const targetId = i.options.getUser("member")?.id;
-    const target: GuildMember | null = targetId
-      ? await guild.members.fetch(targetId).catch(() => null)
-      : null;
-    if (!target) {
-      await i.reply({ content: "That member is not in this server.", flags: 64 });
-      return;
-    }
+    const target = await requireModTarget(i, ctx);
+    if (!target) return;
     if (isProtectedTarget(target, selfId(i))) {
       await i.reply({ content: "Cannot moderate that user.", flags: 64 });
       return;
