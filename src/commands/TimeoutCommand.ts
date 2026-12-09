@@ -6,15 +6,18 @@ import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
   dmNotify,
+  errorEmbed,
   isProtectedTarget,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModTarget,
   requireModeration,
   selfId,
 } from "../utils/moderation";
+import { DANGER } from "../utils/theme";
 
 /** Duration presets offered as named choices. */
 const DURATIONS: Record<string, number> = {
@@ -50,25 +53,47 @@ export default class TimeoutCommand extends Command {
     const target = await requireModTarget(i, ctx);
     if (!target) return;
     if (isProtectedTarget(target, selfId(i))) {
-      await i.reply({ content: "Cannot moderate that user.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Protected Target", "Cannot moderate the bot or the server owner.")],
+        flags: 64,
+      });
       return;
     }
     if (!member.permissions.has(PermissionsBitField.Flags.ModerateMembers)) {
-      await i.reply({ content: "You don't have the Moderate Members permission.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Moderate Members** permission.")],
+        flags: 64,
+      });
       return;
     }
 
     const duration = i.options.getString("duration", true);
     const ms = DURATIONS[duration];
     if (!ms) {
-      await i.reply({ content: "Unknown duration.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Invalid Duration", `Unknown duration \`${duration}\`.`)],
+        flags: 64,
+      });
       return;
     }
 
     const reason = optionReason(i);
     const until = new Date(Date.now() + ms);
     await target.timeout(ms, reason);
-    await i.reply(`Timed out ${target} for ${duration}`);
+    await i.reply({
+      embeds: [
+        replyEmbed(
+          "Member Timed Out",
+          [
+            `**Target:** ${target}`,
+            `**Duration:** ${duration}`,
+            `**Expires:** <t:${Math.floor(until.getTime() / 1000)}:R>`,
+            `**Reason:** ${reason}`,
+          ].join("\n"),
+          DANGER,
+        ),
+      ],
+    });
     await postReport(
       guild,
       reportEmbed("timeout", i.user, target.user, reason, `Duration ${duration}, until ${until.toISOString()}`),

@@ -15,6 +15,34 @@ import {
 import { logger } from "./logger";
 import { addModerationRecord, type ModerationRecordInput } from "../db/moderationRepo";
 import { getGuildModeratorRoleIds } from "./moderationSettings";
+import { PRIMARY, accentFor } from "./theme";
+
+// ── Shared reply embeds (purple accent theme) ──────────────────────────────
+
+/**
+ * Build a compact embed for a command's user-facing reply.
+ *
+ * `title`   — short headline, e.g. "Member Kicked"
+ * `detail`  — multi-line description body
+ * `color`   — accent colour; defaults to PRIMARY (purple)
+ */
+export function replyEmbed(
+  title: string,
+  detail: string,
+  color: number = PRIMARY,
+): EmbedBuilder {
+  return new EmbedBuilder().setColor(color).setTitle(title).setDescription(detail);
+}
+
+/** Compact warning embed (amber). */
+export function warnEmbed(title: string, detail: string): EmbedBuilder {
+  return new EmbedBuilder().setColor(0xf59e0b).setTitle(title).setDescription(detail);
+}
+
+/** Compact error embed (red). */
+export function errorEmbed(title: string, detail: string): EmbedBuilder {
+  return new EmbedBuilder().setColor(0xef4444).setTitle(title).setDescription(detail);
+}
 
 /**
  * Persist a moderation record to SQLite. Best-effort: a DB failure must never
@@ -149,32 +177,30 @@ export interface UserLike {
   tag?: string;
 }
 
-/** Build a standard moderation report embed. */
+/** Build a professional moderation report embed (purple accent theme). */
 export function reportEmbed(action: ModAction, actor: UserLike, target: UserLike, reason: string, extra?: string): EmbedBuilder {
   const titles: Record<ModAction, string> = {
-    kick: "👢 Member Kicked",
-    ban: "🔨 Member Banned",
-    unban: "✅ Ban Lifted",
-    timeout: "⏳ Member Timed Out",
-    untimeout: "⏱️ Timeout Removed",
-    purge: "🧹 Messages Purged",
-    automod: "🛡️ Auto-Modulation",
+    kick:    "Member Kicked",
+    ban:     "Member Banned",
+    unban:   "Ban Lifted",
+    timeout: "Member Timed Out",
+    untimeout: "Timeout Removed",
+    purge:   "Messages Purged",
+    automod: "Auto-Modulation Triggered",
   };
   const embed = new EmbedBuilder()
-    .setTitle(titles[action])
-    .setColor(
-      action === "ban" || action === "kick" || action === "timeout"
-        ? 0x992222
-        : 0x556688,
+    .setColor(accentFor(action))
+    .setTitle(`Moderation Log — ${titles[action]}`)
+    .setDescription(
+      [
+        `**Moderator:** ${actor.username}${actor.tag ? " (" + actor.tag + ")" : ""}`,
+        `**Target:** ${target.username}`,
+        `**Reason:** ${reason || "No reason given"}`,
+        ...(extra ? [`**Details:** ${extra}`] : []),
+      ].join("\n"),
     )
-    .addFields(
-      { name: "Action", value: action.toUpperCase(), inline: true },
-      { name: "Moderator", value: actor.username, inline: true },
-      { name: "Target", value: target.username, inline: true },
-      { name: "Reason", value: reason || "No reason given" },
-    )
+    .setFooter({ text: `Guild • ${new Date().toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}` })
     .setTimestamp();
-  if (extra) embed.addFields({ name: "Details", value: extra });
   return embed;
 }
 
@@ -206,7 +232,15 @@ export function isProtectedTarget(member: GuildMember, selfId: Snowflake): boole
 
 /** Ephemeral "insufficient permissions" reply used by moderation commands. */
 export const PERMISSION_DENIED = {
-  content: "You lack permission to use this command.",
+  embeds: [
+    errorEmbed(
+      "Permission Denied",
+      [
+        "You lack the required permission to use this command.",
+        "Ask a server administrator to grant you the necessary role or permission.",
+      ].join("\n"),
+    ),
+  ],
   flags: MessageFlags.Ephemeral,
 } as const;
 
@@ -217,8 +251,16 @@ export const PERMISSION_DENIED = {
  * `MOD_LOG_CHANNEL_ID`).
  */
 export const MOD_LOG_NOT_CONFIGURED = {
-  content:
-    "⚠️ No moderation log channel is configured for this server. An admin must run `/modlog set <channel>` first, or set the `MOD_LOG_CHANNEL_ID` env. No action was taken.",
+  embeds: [
+    warnEmbed(
+      "Moderation Log Not Configured",
+      [
+        "No moderation log channel is configured for this server.",
+        "An admin must run `/modlog set <channel>` first, or set the `MOD_LOG_CHANNEL_ID` environment variable.",
+        "**No action was taken.**",
+      ].join("\n"),
+    ),
+  ],
   flags: MessageFlags.Ephemeral,
 } as const;
 
@@ -242,9 +284,18 @@ export function highestRolePosition(member: GuildMember): number {
  * The action is NOT performed. The bot cannot kick/ban/timeout an admin of
  * equal or higher rank — this is a Discord hard rule, not a soft guard.
  */
-export function modTargetTooHigh(target: GuildMember): Record<"content", string> {
+export function modTargetTooHigh(target: GuildMember) {
   return {
-    content: `⚠️ Cannot moderate ${target.user.tag ?? target.id}: their highest role is equal to or higher than yours. A moderator must have a role strictly above the target to act on them.`,
+    embeds: [
+      warnEmbed(
+        "Cannot Moderate",
+        [
+          `**Target:** ${target.user.tag ?? target.id}`,
+          "Their highest role is equal to or higher than yours.",
+          "A moderator must hold a role strictly above the target to act on them.",
+        ].join("\n"),
+      ),
+    ],
   };
 }
 
@@ -266,7 +317,7 @@ export async function requireModeration(
 ): Promise<ModContext | null> {
   if (!i.inGuild() || !i.guild) {
     await i.reply({
-      content: "This command can only be used in a server.",
+      embeds: [errorEmbed("Guild Only", "This command can only be used inside a server.")],
       flags: MessageFlags.Ephemeral,
     });
     return null;
@@ -324,7 +375,10 @@ export async function requireModTarget(
     ? await guild.members.fetch(targetId).catch(() => null)
     : null;
   if (!target) {
-    await i.reply({ content: "Could not find that member in this server.", flags: 64 });
+    await i.reply({
+      embeds: [errorEmbed("Member Not Found", "Could not find that member in this server.")],
+      flags: 64,
+    });
     return null;
   }
   // Rank guard: moderator's highest role must be strictly above the

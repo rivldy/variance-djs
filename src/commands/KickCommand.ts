@@ -6,15 +6,18 @@ import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
   dmNotify,
+  errorEmbed,
   isProtectedTarget,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModTarget,
   requireModeration,
   selfId,
 } from "../utils/moderation";
+import { DANGER } from "../utils/theme";
 
 @CommandInfo({
   name: "kick",
@@ -32,17 +35,34 @@ export default class KickCommand extends Command {
     const target = await requireModTarget(i, ctx);
     if (!target) return;
     if (isProtectedTarget(target, selfId(i))) {
-      await i.reply({ content: "Cannot moderate that user.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Protected Target", "Cannot moderate the bot or the server owner.")],
+        flags: 64,
+      });
       return;
     }
     if (!member.permissions.has(PermissionsBitField.Flags.KickMembers)) {
-      await i.reply({ content: "You don't have the Kick Members permission.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Kick Members** permission.")],
+        flags: 64,
+      });
       return;
     }
 
     const reason = optionReason(i);
     await target.kick(reason);
-    await i.reply(`Kicked ${target}`);
+    await i.reply({
+      embeds: [
+        replyEmbed(
+          "Member Kicked",
+          [
+            `**Target:** ${target}`,
+            `**Reason:** ${reason}`,
+          ].join("\n"),
+          DANGER,
+        ),
+      ],
+    });
     await postReport(guild, reportEmbed("kick", i.user, target.user, reason));
     recordModeration({
       action: "kick",

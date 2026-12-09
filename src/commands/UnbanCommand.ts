@@ -7,12 +7,15 @@ import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
   dmNotify,
+  errorEmbed,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModeration,
 } from "../utils/moderation";
+import { SUCCESS } from "../utils/theme";
 
 /**
  * Check whether a user is currently banned, returning the ban record if so.
@@ -36,20 +39,37 @@ export default class UnbanCommand extends Command {
     const { guild, member } = ctx;
 
     if (!member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
-      await i.reply({ content: "You don't have the Ban Members permission.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Ban Members** permission.")],
+        flags: 64,
+      });
       return;
     }
 
     const target = i.options.getUser("user", true);
     const ban = await findBan(guild, target.id);
     if (!ban) {
-      await i.reply({ content: "That user is not currently banned.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Not Banned", `**${target.username}** is not currently banned.`)],
+        flags: 64,
+      });
       return;
     }
 
     const reason = optionReason(i);
     await guild.bans.remove(target.id, reason);
-    await i.reply(`Unbanned ${target.username}`);
+    await i.reply({
+      embeds: [
+        replyEmbed(
+          "Ban Lifted",
+          [
+            `**Target:** ${target.username}`,
+            `**Reason:** ${reason}`,
+          ].join("\n"),
+          SUCCESS,
+        ),
+      ],
+    });
     await postReport(
       guild,
       reportEmbed("unban", i.user, target, reason, `User id ${target.id}`),

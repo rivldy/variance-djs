@@ -12,7 +12,8 @@ import {
   isUsableLogChannel,
   setGuildLogChannel,
 } from "../utils/moderationSettings";
-import { resolveLogChannel } from "../utils/moderation";
+import { errorEmbed, resolveLogChannel, replyEmbed, warnEmbed } from "../utils/moderation";
+import { PRIMARY, SUCCESS } from "../utils/theme";
 
 /**
  * /modlog — configure which channel receives moderation reports for this
@@ -48,18 +49,29 @@ import { resolveLogChannel } from "../utils/moderation";
 export default class ModLogCommand extends Command {
   async execute(i: ChatInputCommandInteraction) {
     if (!i.inGuild() || !i.guild) {
-      await i.reply({ content: "This command can only be used in a server.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Guild Only", "This command can only be used inside a server.")],
+        flags: 64,
+      });
       return;
     }
     const guild = i.guild;
     const member = i.member;
     if (!member) {
-      await i.reply({ content: "Could not resolve your membership.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Member Not Found", "Could not resolve your membership.")],
+        flags: 64,
+      });
       return;
     }
     if (!canConfigureModeration(guild, member as unknown as GuildMember)) {
       await i.reply({
-        content: "You lack permission to configure the moderation log channel.",
+        embeds: [
+          errorEmbed(
+            "Permission Denied",
+            "You lack permission to configure the moderation log channel. Only the server owner, Administrators, or the configured admin role may use this command.",
+          ),
+        ],
         flags: 64,
       });
       return;
@@ -71,12 +83,26 @@ export default class ModLogCommand extends Command {
       const resolved = resolveLogChannel(guild);
       if (resolved) {
         await i.reply({
-          content: `Current moderation log channel: <#${resolved.id}>`,
+          embeds: [
+            replyEmbed(
+              "Moderation Log Channel",
+              [
+                `**Current channel:** <#${resolved.id}>`,
+                "All moderation reports will be posted to this channel.",
+              ].join("\n"),
+              PRIMARY,
+            ),
+          ],
           flags: 64,
         });
       } else {
         await i.reply({
-          content: "No moderation log channel is configured. Use `/modlog set <channel>` first.",
+          embeds: [
+            warnEmbed(
+              "No Log Channel Configured",
+              "No moderation log channel is configured. Use `/modlog set <channel>` to set one.",
+            ),
+          ],
           flags: 64,
         });
       }
@@ -86,22 +112,26 @@ export default class ModLogCommand extends Command {
     if (sub === "clear") {
       const before = getGuildLogChannel(guild.id);
       if (!before) {
-        await i.reply({ content: "No saved log channel to clear.", flags: 64 });
+        await i.reply({
+          embeds: [warnEmbed("Nothing to Clear", "No saved log channel to clear.")],
+          flags: 64,
+        });
         return;
       }
       setGuildLogChannel(guild.id, null);
       const fallback = resolveLogChannel(guild);
-      if (fallback) {
-        await i.reply({
-          content: `Cleared the saved channel. Now falling back to <#${fallback.id}>.`,
-          flags: 64,
-        });
-      } else {
-        await i.reply({
-          content: "Cleared the saved channel. No fallback channel available.",
-          flags: 64,
-        });
-      }
+      await i.reply({
+        embeds: [
+          replyEmbed(
+            "Log Channel Cleared",
+            fallback
+              ? `Cleared the saved channel. Now falling back to <#${fallback.id}>.`
+              : "Cleared the saved channel. No fallback channel available.",
+            SUCCESS,
+          ),
+        ],
+        flags: 64,
+      });
       return;
     }
 
@@ -109,12 +139,15 @@ export default class ModLogCommand extends Command {
     const rawChannel = i.options.getChannel("channel", true);
     const guildChannel = rawChannel ? guild.channels.cache.get(rawChannel.id) : null;
     if (!guildChannel || !guildChannel.isTextBased() || guildChannel.type !== ChannelType.GuildText) {
-      await i.reply({ content: "Please provide a valid text channel.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Invalid Channel", "Please provide a valid text channel.")],
+        flags: 64,
+      });
       return;
     }
     if (!isUsableLogChannel(guild, guildChannel)) {
       await i.reply({
-        content: "That channel cannot be used as a log channel.",
+        embeds: [errorEmbed("Channel Unusable", "That channel cannot be used as a log channel.")],
         flags: 64,
       });
       return;
@@ -123,13 +156,16 @@ export default class ModLogCommand extends Command {
     // Bot must be able to see + post in the channel.
     const me = guild.members.me;
     if (!me) {
-      await i.reply({ content: "Could not resolve my membership.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Member Not Found", "Could not resolve my membership.")],
+        flags: 64,
+      });
       return;
     }
     const perms = guildChannel.permissionsFor(me);
     if (!perms || !perms.has(PermissionsBitField.Flags.ViewChannel)) {
       await i.reply({
-        content: "I don't have access to that channel.",
+        embeds: [errorEmbed("No Access", "I don't have access to that channel.")],
         flags: 64,
       });
       return;
@@ -137,7 +173,16 @@ export default class ModLogCommand extends Command {
 
     const row = setGuildLogChannel(guild.id, guildChannel.id);
     await i.reply({
-      content: `Moderation log channel set to <#${row.logChannelId}>.`,
+      embeds: [
+        replyEmbed(
+          "Log Channel Updated",
+          [
+            `**Channel:** <#${row.logChannelId}>`,
+            "All moderation reports will now be posted to this channel.",
+          ].join("\n"),
+          SUCCESS,
+        ),
+      ],
       flags: 64,
     });
   }

@@ -6,15 +6,18 @@ import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
   dmNotify,
+  errorEmbed,
   isProtectedTarget,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModTarget,
   requireModeration,
   selfId,
 } from "../utils/moderation";
+import { DANGER } from "../utils/theme";
 
 @CommandInfo({
   name: "ban",
@@ -39,18 +42,36 @@ export default class BanCommand extends Command {
     const target = await requireModTarget(i, ctx);
     if (!target) return;
     if (isProtectedTarget(target, selfId(i))) {
-      await i.reply({ content: "Cannot moderate that user.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Protected Target", "Cannot moderate the bot or the server owner.")],
+        flags: 64,
+      });
       return;
     }
     if (!member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
-      await i.reply({ content: "You don't have the Ban Members permission.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Ban Members** permission.")],
+        flags: 64,
+      });
       return;
     }
 
     const reason = optionReason(i);
     const days = i.options.getInteger("days") ?? 0;
     await target.ban({ reason, deleteMessageDays: days });
-    await i.reply(`Banned ${target}`);
+    await i.reply({
+      embeds: [
+        replyEmbed(
+          "Member Banned",
+          [
+            `**Target:** ${target}`,
+            `**Reason:** ${reason}`,
+            `**Message purge:** ${days} day${days === 1 ? "" : "s"}`,
+          ].join("\n"),
+          DANGER,
+        ),
+      ],
+    });
     await postReport(
       guild,
       reportEmbed("ban", i.user, target.user, reason, `Deleted ${days} day(s) of messages`),

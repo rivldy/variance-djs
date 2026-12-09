@@ -8,12 +8,16 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  errorEmbed,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModeration,
+  warnEmbed,
 } from "../utils/moderation";
+import { WARNING } from "../utils/theme";
 
 const MAX_BULK = 100;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -41,13 +45,19 @@ export default class PurgeCommand extends Command {
     const { guild, member } = ctx;
 
     if (!member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
-      await i.reply({ content: "You don't have the Manage Messages permission.", flags: Ephemeral });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Manage Messages** permission.")],
+        flags: Ephemeral,
+      });
       return;
     }
 
     const channel = i.channel as GuildTextBasedChannel | null;
     if (!channel?.isTextBased() || channel.type !== ChannelType.GuildText) {
-      await i.reply({ content: "Purge only works in a text channel.", flags: Ephemeral });
+      await i.reply({
+        embeds: [errorEmbed("Invalid Channel", "Purge only works in a text channel.")],
+        flags: Ephemeral,
+      });
       return;
     }
 
@@ -67,7 +77,9 @@ export default class PurgeCommand extends Command {
           (m) => m.author.id === targetUser.id && deletable(m.createdTimestamp),
         );
         if (toDelete.length === 0) {
-          await i.editReply("No deletable messages found for that user.");
+          await i.editReply({
+            embeds: [warnEmbed("Nothing to Purge", "No deletable messages found for that user.")],
+          });
           return;
         }
         await channel.bulkDelete(toDelete, true);
@@ -76,14 +88,18 @@ export default class PurgeCommand extends Command {
         const fetched = await channel.messages.fetch({ limit: amount });
         const toDelete = [...fetched.values()].filter((m) => deletable(m.createdTimestamp));
         if (toDelete.length === 0) {
-          await i.editReply("No deletable messages in this channel.");
+          await i.editReply({
+            embeds: [warnEmbed("Nothing to Purge", "No deletable messages in this channel.")],
+          });
           return;
         }
         await channel.bulkDelete(toDelete, true);
         deleted = toDelete.length;
       }
     } catch {
-      await i.editReply("Failed to delete messages (older than 7 days cannot be bulk-deleted).");
+      await i.editReply({
+        embeds: [warnEmbed("Purge Failed", "Failed to delete messages (older than 7 days cannot be bulk-deleted).")],
+      });
       return;
     }
 
@@ -109,6 +125,19 @@ export default class PurgeCommand extends Command {
       reason,
       data: { deleted, channel: channel.name, channelId: channel.id },
     });
-    await i.editReply(`🧹 Deleted ${deleted} message(s).`);
+    await i.editReply({
+      embeds: [
+        replyEmbed(
+          "Messages Purged",
+          [
+            `**Channel:** ${channel.name}`,
+            `**Deleted:** ${deleted} message(s)`,
+            targetUser ? `**Target:** ${targetUser}` : null,
+            `**Reason:** ${reason}`,
+          ].filter(Boolean).join("\n"),
+          WARNING,
+        ),
+      ],
+    });
   }
 }

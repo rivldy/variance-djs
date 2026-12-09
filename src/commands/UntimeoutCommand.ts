@@ -6,15 +6,18 @@ import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
   dmNotify,
+  errorEmbed,
   isProtectedTarget,
   optionReason,
   postReport,
   recordModeration,
+  replyEmbed,
   reportEmbed,
   requireModTarget,
   requireModeration,
   selfId,
 } from "../utils/moderation";
+import { SUCCESS, PRIMARY } from "../utils/theme";
 
 @CommandInfo({
   name: "untimeout",
@@ -32,11 +35,17 @@ export default class UntimeoutCommand extends Command {
     const target = await requireModTarget(i, ctx);
     if (!target) return;
     if (isProtectedTarget(target, selfId(i))) {
-      await i.reply({ content: "Cannot moderate that user.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Protected Target", "Cannot moderate the bot or the server owner.")],
+        flags: 64,
+      });
       return;
     }
     if (!member.permissions.has(PermissionsBitField.Flags.ModerateMembers)) {
-      await i.reply({ content: "You don't have the Moderate Members permission.", flags: 64 });
+      await i.reply({
+        embeds: [errorEmbed("Permission Missing", "You don't have the **Moderate Members** permission.")],
+        flags: 64,
+      });
       return;
     }
 
@@ -44,11 +53,21 @@ export default class UntimeoutCommand extends Command {
     const wasTimedOut = target.communicationDisabledUntil !== null;
     await target.timeout(null, reason);
 
-    await i.reply(
-      wasTimedOut
-        ? `Removed timeout from ${target}`
-        : `${target} was not timed out.`,
-    );
+    await i.reply({
+      embeds: [
+        replyEmbed(
+          wasTimedOut ? "Timeout Removed" : "No Active Timeout",
+          [
+            `**Target:** ${target}`,
+            wasTimedOut
+              ? "Active timeout has been lifted."
+              : `${target} was not currently timed out.`,
+            `**Reason:** ${reason}`,
+          ].join("\n"),
+          wasTimedOut ? SUCCESS : PRIMARY,
+        ),
+      ],
+    });
     await postReport(
       guild,
       reportEmbed(
