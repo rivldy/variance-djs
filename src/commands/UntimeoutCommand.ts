@@ -5,6 +5,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  canUseModCommand,
   dmNotify,
   errorEmbed,
   isProtectedTarget,
@@ -41,7 +42,7 @@ export default class UntimeoutCommand extends Command {
       });
       return;
     }
-    if (!member.permissions.has(PermissionsBitField.Flags.ModerateMembers)) {
+    if (!canUseModCommand(guild, member, PermissionsBitField.Flags.ModerateMembers)) {
       await i.reply({
         embeds: [errorEmbed("Permission Missing", "You don't have the **Moderate Members** permission.")],
         flags: 64,

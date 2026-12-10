@@ -57,7 +57,7 @@ src/
 
 ### Prerequisites
 
-- **Node.js ≥ 18** (see `engines` in `package.json`)
+- **Node.js ≥ 22.12** (see `engines` in `package.json`)
 - A Discord **Bot Token** from the [Developer Portal](https://discord.com/developers/applications)
 
 ### Installation
@@ -65,7 +65,7 @@ src/
 ```bash
 # Clone the repository
 git clone https://github.com/rivldy/variance-djs
-cd Variance
+cd variance-djs
 
 # Install dependencies
 npm install
@@ -84,9 +84,9 @@ DISCORD_TOKEN=your_bot_token_here
 
 # Optional — moderation / auto-mod
 # Channel that receives moderation + auto-mod reports (admin log).
-# Falls back to the guild's system channel if unset.
+# Used when no channel is saved with /modlog set. There is no other fallback.
 MOD_LOG_CHANNEL_ID=
-# Role whose members may run moderation commands (in addition to owner + Administrator).
+# Role whose members may run moderation commands and change moderation settings.
 ADMIN_ROLE_ID=
 # Auto-mod tuning (defaults shown)
 AUTOMOD_MAX_MESSAGES_PER_WINDOW=5
@@ -172,14 +172,15 @@ Events are auto-registered. Use `once: true` in `@EventInfo` for one-time events
 
 | Command | What it does | Permission required |
 |---------|--------------|---------------------|
-| `/kick` | Kicks a member (optionally with a reason) | `Kick Members` or admin role |
-| `/ban` | Bans a member, optionally deleting up to 7 days of messages | `Ban Members` or admin role |
-| `/unban` | Lifts a ban on a user | `Ban Members` or admin role |
-| `/timeout` | Temporarily mutes a member for 1m → 1w | `Moderate Members` or admin role |
-| `/untimeout` | Removes an active timeout from a member | `Moderate Members` or admin role |
-| `/purge` | Bulk-deletes up to 100 recent messages (optionally one member's) | `Manage Messages` or admin role |
+| `/kick` | Kicks a member (optionally with a reason) | `Kick Members` or an allowed role |
+| `/ban` | Bans a member, optionally deleting up to 7 days of messages | `Ban Members` or an allowed role |
+| `/unban` | Lifts a ban on a user | `Ban Members` or an allowed role |
+| `/timeout` | Temporarily mutes a member for 1m → 1w | `Moderate Members` or an allowed role |
+| `/untimeout` | Removes an active timeout from a member | `Moderate Members` or an allowed role |
+| `/purge` | Bulk-deletes up to 100 recent messages (optionally one member's) | `Manage Messages` or an allowed role |
 
-Every action is **permission-gated** (owner, `Administrator`, or the `ADMIN_ROLE_ID` role)
+Every action is **permission-gated** (owner, `Administrator`, the listed permission, or an allowed role:
+`ADMIN_ROLE_ID` or one added with `/modconfig add`)
 and writes a formatted report to the admin log channel. The bot can never moderate itself
 or the guild owner.
 
@@ -303,7 +304,7 @@ your installed binary doesn't match your current Node version. Fix:
 npm rebuild better-sqlite3   # or: npm run rebuild:db
 ```
 
-- better-sqlite3 **v12 ships prebuilt binaries** for Node 18 / 20 / 22
+- better-sqlite3 **v12 ships prebuilt binaries** for Node 20 and newer
   (linux, macOS, Windows, glibc & musl), so the rebuild usually just
   downloads the right one — no C/C++ toolchain needed.
 - `npm install` / `npm ci` auto-runs this via a `postinstall` hook.

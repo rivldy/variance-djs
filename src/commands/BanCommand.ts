@@ -5,6 +5,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  canUseModCommand,
   dmNotify,
   errorEmbed,
   isProtectedTarget,
@@ -48,7 +49,7 @@ export default class BanCommand extends Command {
       });
       return;
     }
-    if (!member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+    if (!canUseModCommand(guild, member, PermissionsBitField.Flags.BanMembers)) {
       await i.reply({
         embeds: [errorEmbed("Permission Missing", "You don't have the **Ban Members** permission.")],
         flags: 64,
