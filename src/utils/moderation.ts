@@ -99,6 +99,20 @@ export function canModerate(guild: Guild, member: GuildMember): boolean {
 }
 
 /**
+ * Per-command gate: the member needs the command's native Discord permission,
+ * OR to be the owner, hold `ADMIN_ROLE_ID`, or hold a `/modconfig` role.
+ * `permissions.has` already lets Administrators through.
+ */
+export function canUseModCommand(guild: Guild, member: GuildMember, flag: bigint): boolean {
+  if (member.id === guild.ownerId) return true;
+  if (member.permissions.has(flag)) return true;
+  const { adminRoleId } = getModerationSettings(guild);
+  if (adminRoleId && member.roles.cache.has(adminRoleId)) return true;
+  const whitelist = getGuildModeratorRoleIds(guild.id);
+  return member.roles.cache.some((r) => whitelist.includes(r.id));
+}
+
+/**
  * Resolve the channel that receives moderation / auto-mod reports.
  * Priority: DB-stored channel (set by admin via /modlog) > global env
  * `MOD_LOG_CHANNEL_ID`. Returns null when nothing is configured.
@@ -142,7 +156,6 @@ export function isModLogConfigured(guild: Guild): boolean {
     guild: { id: guild.id, name: guild.name },
     dbRow: getGuildModerationSettingsForGuild(guild.id) ?? null,
     envModLog: process.env.MOD_LOG_CHANNEL_ID ?? null,
-    systemChannelId: guild.systemChannel?.id ?? null,
     resolved: ch ? { id: ch.id, name: ch.name } : null,
   });
   return ch !== null;
@@ -154,7 +167,7 @@ export async function postReport(guild: Guild, embed: EmbedBuilder): Promise<voi
   if (!channel) {
     logger.warn("No moderation log channel configured; report not posted", {
       guild: { id: guild.id, name: guild.name },
-      hint: "Set MOD_LOG_CHANNEL_ID or the admin role's system channel.",
+      hint: "Run /modlog set <channel> or set MOD_LOG_CHANNEL_ID.",
     });
     return;
   }
@@ -323,7 +336,7 @@ export async function requireModeration(
     return null;
   }
   // Log-channel gate: a guild that has never run /modlog (and has no
-  // MOD_LOG_CHANNEL_ID env, no system channel) cannot use moderation
+  // MOD_LOG_CHANNEL_ID env) cannot use moderation
   // commands. This is what makes "admin wajib set channel mod log" true.
   if (!isModLogConfigured(i.guild)) {
     logger.info("Moderation command blocked: no mod log configured", {
@@ -383,7 +396,8 @@ export async function requireModTarget(
   }
   // Rank guard: moderator's highest role must be strictly above the
   // target's highest role. Equal or lower = "cannot moderate".
-  if (highestRolePosition(member) <= highestRolePosition(target)) {
+  // The guild owner outranks everyone, whatever their role positions.
+  if (member.id !== guild.ownerId && highestRolePosition(member) <= highestRolePosition(target)) {
     await i.reply({ ...modTargetTooHigh(target), flags: 64 });
     return null;
   }

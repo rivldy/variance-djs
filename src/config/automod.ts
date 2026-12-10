@@ -77,7 +77,7 @@ function intEnv(key: string, fallback: number): number {
  * Per-guild moderation settings.
  *
  * - `logChannelId`: channel that receives admin reports. Falls back to the
- *   global `MOD_LOG_CHANNEL_ID` env, then to the guild's system channel.
+ *   global `MOD_LOG_CHANNEL_ID` env.
  * - `adminRoleId`: role that may run moderation commands. Falls back to
  *   `ADMIN_ROLE_ID` env, then to guild owner + Administrator.
  */

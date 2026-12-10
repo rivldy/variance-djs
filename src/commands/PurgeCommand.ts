@@ -8,6 +8,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  canUseModCommand,
   errorEmbed,
   optionReason,
   postReport,
@@ -44,7 +45,7 @@ export default class PurgeCommand extends Command {
     if (!ctx) return;
     const { guild, member } = ctx;
 
-    if (!member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
+    if (!canUseModCommand(guild, member, PermissionsBitField.Flags.ManageMessages)) {
       await i.reply({
         embeds: [errorEmbed("Permission Missing", "You don't have the **Manage Messages** permission.")],
         flags: Ephemeral,

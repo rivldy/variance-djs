@@ -5,6 +5,7 @@ import {
 import { Command } from "../core/Command";
 import { CommandInfo } from "../core/decorators";
 import {
+  canUseModCommand,
   dmNotify,
   errorEmbed,
   isProtectedTarget,
@@ -41,7 +42,7 @@ export default class KickCommand extends Command {
       });
       return;
     }
-    if (!member.permissions.has(PermissionsBitField.Flags.KickMembers)) {
+    if (!canUseModCommand(guild, member, PermissionsBitField.Flags.KickMembers)) {
       await i.reply({
         embeds: [errorEmbed("Permission Missing", "You don't have the **Kick Members** permission.")],
         flags: 64,

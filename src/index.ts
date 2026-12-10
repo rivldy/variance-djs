@@ -1,9 +1,10 @@
+// Must stay first: other modules read env vars when they are imported.
+import "dotenv/config";
 import { BotClient } from './core/BotClient';
 import { setupGlobalErrorHandlers } from './utils/errorHandler';
 import { logger } from './utils/logger';
 import { initDb, closeDb } from './db/database';
 import figlet from 'figlet';
-import "dotenv/config";
 
 setupGlobalErrorHandlers();
 
